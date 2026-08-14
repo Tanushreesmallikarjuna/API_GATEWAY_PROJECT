@@ -1,0 +1,84 @@
+version: "3.9"
+
+services:
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile.gateway
+    ports:
+      - "8000:8000"
+    depends_on:
+      - user-service-1
+      - user-service-2
+      - order-service-1
+      - order-service-2
+      - product-service-1
+      - product-service-2
+    environment:
+      - API_GATEWAY_KEYS=demo-key-123,demo-key-456
+
+  user-service-1:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+    environment:
+      - SERVICE_NAME=user-service
+      - INSTANCE_ID=instance-1
+      - PORT=9001
+    ports:
+      - "9001:9001"
+
+  user-service-2:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+    environment:
+      - SERVICE_NAME=user-service
+      - INSTANCE_ID=instance-2
+      - PORT=9002
+    ports:
+      - "9002:9002"
+
+  order-service-1:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+    environment:
+      - SERVICE_NAME=order-service
+      - INSTANCE_ID=instance-1
+      - PORT=9003
+    ports:
+      - "9003:9003"
+
+  order-service-2:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+    environment:
+      - SERVICE_NAME=order-service
+      - INSTANCE_ID=instance-2
+      - PORT=9004
+    ports:
+      - "9004:9004"
+
+  product-service-1:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+    environment:
+      - SERVICE_NAME=product-service
+      - INSTANCE_ID=instance-1
+      - PORT=9005
+    ports:
+      - "9005:9005"
+
+  product-service-2:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+    environment:
+      - SERVICE_NAME=product-service
+      - INSTANCE_ID=instance-2
+      - PORT=9006
+    ports:
+      - "9006:9006"
