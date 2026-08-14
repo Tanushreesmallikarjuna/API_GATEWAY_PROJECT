@@ -1,25 +1,32 @@
+
 """
 Central configuration for the API Gateway.
-
+ 
 - SERVICES: maps a public route prefix -> backend service definition.
   Each service has a list of instances (url + weight) used for
   Weighted Round Robin load balancing, and a health-check path.
-
+ 
+  By default this points at 127.0.0.1 for local development
+  (matches run_local.sh). For cloud deployment (e.g. Railway), set the
+  GATEWAY_SERVICES_JSON env var to override it entirely with real
+  reachable URLs — see README "Deploying to Railway" section.
+ 
 - VALID_API_KEYS: simple in-memory API key store for authentication.
   In a real system this would live in a database.
-
+ 
 - RATE_LIMIT settings: sliding window parameters.
 """
-
+ 
 import os
-
+import json
+ 
 # ---------------------------------------------------------------------------
 # Backend services & their instances (for load balancing)
 # ---------------------------------------------------------------------------
 # Each instance has a "weight" -> higher weight receives proportionally
 # more requests under Weighted Round Robin.
-
-SERVICES = {
+ 
+_DEFAULT_SERVICES = {
     "user-service": {
         "prefix": "/api/users",
         "health_path": "/health",
@@ -45,7 +52,18 @@ SERVICES = {
         ],
     },
 }
-
+ 
+# For cloud deployment: set GATEWAY_SERVICES_JSON to a JSON string with the
+# same shape as _DEFAULT_SERVICES above, using each backend's real reachable
+# URL (e.g. Railway private networking domains like
+# "http://user-service-1.railway.internal:9001"). Falls back to the local
+# defaults above when the env var isn't set, so local dev is unaffected.
+_env_services_json = os.getenv("GATEWAY_SERVICES_JSON")
+if _env_services_json:
+    SERVICES = json.loads(_env_services_json)
+else:
+    SERVICES = _DEFAULT_SERVICES
+ 
 # ---------------------------------------------------------------------------
 # Authentication: API Key
 # ---------------------------------------------------------------------------
@@ -58,21 +76,21 @@ else:
         "demo-key-123",
         "demo-key-456",
     }
-
+ 
 API_KEY_HEADER = "X-API-Key"
-
+ 
 # ---------------------------------------------------------------------------
 # Rate limiting: Sliding Window
 # ---------------------------------------------------------------------------
 RATE_LIMIT_MAX_REQUESTS = 10       # max requests allowed
 RATE_LIMIT_WINDOW_SECONDS = 60     # per this many seconds, per API key
-
+ 
 # ---------------------------------------------------------------------------
 # Health checking
 # ---------------------------------------------------------------------------
 HEALTH_CHECK_INTERVAL_SECONDS = 10
 HEALTH_CHECK_TIMEOUT_SECONDS = 3
-
+ 
 # ---------------------------------------------------------------------------
 # Misc
 # ---------------------------------------------------------------------------
