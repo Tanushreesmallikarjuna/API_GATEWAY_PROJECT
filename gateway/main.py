@@ -32,9 +32,15 @@ from gateway import db
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     db.init_db()
+    # Reuse a single AsyncClient (and its connection pool) for the whole
+    # gateway's lifetime, instead of creating/tearing one down per request.
+    # Creating a fresh client per request is expensive on Windows in
+    # particular and was adding seconds of latency per proxied call.
+    app.state.http_client = httpx.AsyncClient()
     task = asyncio.create_task(health_check_loop())
     yield
     task.cancel()
+    await app.state.http_client.aclose()
 
 
 app = FastAPI(title="API Gateway", version="1.0.0", lifespan=lifespan)
@@ -115,15 +121,15 @@ async def gateway_proxy(full_path: str, request: Request, api_key: str = Depends
     headers = {k: v for k, v in request.headers.items() if k.lower() not in ("host", "content-length")}
 
     try:
-        async with httpx.AsyncClient() as client:
-            upstream_resp = await client.request(
-                request.method,
-                target_url,
-                params=request.query_params,
-                content=body,
-                headers=headers,
-                timeout=UPSTREAM_TIMEOUT_SECONDS,
-            )
+        client: httpx.AsyncClient = request.app.state.http_client
+        upstream_resp = await client.request(
+            request.method,
+            target_url,
+            params=request.query_params,
+            content=body,
+            headers=headers,
+            timeout=UPSTREAM_TIMEOUT_SECONDS,
+        )
     except httpx.RequestError:
         registry.set_health(instance_url, False)
         latency_ms = (time.monotonic() - start) * 1000
@@ -144,7 +150,10 @@ async def gateway_proxy(full_path: str, request: Request, api_key: str = Depends
     # 6. Return the processed response to the client
     response_headers = {
         k: v for k, v in upstream_resp.headers.items()
-        if k.lower() not in ("content-length", "transfer-encoding", "connection")
+        if k.lower() not in (
+            "content-length", "transfer-encoding", "connection",
+            "date", "server",  # uvicorn adds its own; forwarding upstream's causes duplicates
+        )
     }
     return JSONResponse(
         content=_safe_json(upstream_resp),
